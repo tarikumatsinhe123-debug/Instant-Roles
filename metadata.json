@@ -1,0 +1,9 @@
+{
+  "name": "InstantRole",
+  "description": "AI-powered professional resume and cover letter generator tailored to specific job titles. Features a Solana-based subscription model and free trial credits for guests and users.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "AI Content Generation",
+    "Web3 Payments"
+  ]
+}

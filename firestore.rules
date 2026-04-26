@@ -1,0 +1,60 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Validation Blueprint for User
+    function isValidUser(data) {
+      return data.keys().hasAll(['id', 'freeUsesCount']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.freeUsesCount is int && data.freeUsesCount >= 0 &&
+             (data.get('walletAddress', null) == null || data.walletAddress is string) &&
+             (data.get('subscriptionExpiry', null) == null || data.subscriptionExpiry is string) &&
+             (data.get('updatedAt', null) == null || data.updatedAt is string);
+    }
+
+    // Users collection
+    match /users/{userId} {
+      // Allow individual lookups if the ID is valid. 
+      // We allow unauthenticated 'get' because the app uses guest IDs/wallets as keys 
+      // and the server performs lookups on behalf of the user.
+      allow get: if isValidId(userId);
+      
+      // Prevent scraping the entire user list
+      allow list: if false;
+
+      allow create: if isValidId(userId) && 
+                      isValidUser(incoming()) && 
+                      incoming().id == userId;
+
+      allow update: if isValidId(userId) && 
+                      isValidUser(incoming()) &&
+                      incoming().id == existing().id &&
+                      (
+                        // Action: Increment usage
+                        (incoming().diff(existing()).affectedKeys().hasOnly(['freeUsesCount', 'updatedAt'])) ||
+                        // Action: Update subscription
+                        (incoming().diff(existing()).affectedKeys().hasOnly(['subscriptionExpiry', 'updatedAt'])) ||
+                        // Action: Connect wallet
+                        (incoming().diff(existing()).affectedKeys().hasOnly(['walletAddress', 'updatedAt']))
+                      );
+    }
+  }
+}
